@@ -72,6 +72,15 @@ h1 {
   filter: saturate(0.75);
 }
 
+.tile .emoji {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(18px, 6vw, 40px);
+}
+
 .tile.selected {
   border: 3px solid #eeeeee;
   transform: scale(1.06);
@@ -216,48 +225,152 @@ button:hover {
 <div id="message"></div>
 
 <script>
+/* Each food: its picture, an emoji shown if the picture fails to load,
+   and a name for screen readers. */
 const foods = [
-  "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=250&h=250&fit=crop",
-  "https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=250&h=250&fit=crop",
-  "https://images.unsplash.com/photo-1513104890138-7c749659a591?w=250&h=250&fit=crop",
-  "https://images.unsplash.com/photo-1612392062631-94dd858cba88?w=250&h=250&fit=crop",
-  "https://images.unsplash.com/photo-1579871494447-9811cf80d66c?w=250&h=250&fit=crop",
-  "https://images.unsplash.com/photo-1578849278619-e73505e9610f?w=250&h=250&fit=crop",
-  "https://images.unsplash.com/photo-1551504734-5ee1c4a1479b?w=250&h=250&fit=crop",
-  "https://images.unsplash.com/photo-1560008581-09826d1de69e?w=250&h=250&fit=crop"
+  { img: "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=250&h=250&fit=crop", emoji: "🍔", name: "Burger" },
+  { img: "https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=250&h=250&fit=crop", emoji: "🍟", name: "Fries" },
+  { img: "https://images.unsplash.com/photo-1513104890138-7c749659a591?w=250&h=250&fit=crop", emoji: "🍕", name: "Pizza" },
+  { img: "https://images.unsplash.com/photo-1612392062631-94dd858cba88?w=250&h=250&fit=crop", emoji: "🌭", name: "Hot dog" },
+  { img: "https://images.unsplash.com/photo-1579871494447-9811cf80d66c?w=250&h=250&fit=crop", emoji: "🍣", name: "Sushi" },
+  { img: "https://images.unsplash.com/photo-1578849278619-e73505e9610f?w=250&h=250&fit=crop", emoji: "🍿", name: "Popcorn" },
+  { img: "https://images.unsplash.com/photo-1551504734-5ee1c4a1479b?w=250&h=250&fit=crop", emoji: "🌮", name: "Nachos" },
+  { img: "https://images.unsplash.com/photo-1560008581-09826d1de69e?w=250&h=250&fit=crop", emoji: "🍨", name: "Ice cream" }
 ];
 
 const size = 8;
+const MAX_MOVES = 30;
+const MAX_SHUFFLE_ATTEMPTS = 100;
+const MAX_BOARD_ATTEMPTS = 100;
+
 let board = [];
 let selected = null;
 let score = 0;
-let moves = 30;
+let moves = MAX_MOVES;
 let busy = false;
 let hintCells = [];
 
-let best = Number(localStorage.getItem("bestScore")) || 0;
+/* Bumped on every New Game. A swap() still running from an older game
+   compares against it after each await and stops instead of touching
+   the new board. */
+let gameId = 0;
+
+/* localStorage can throw (e.g. storage disabled / some private modes).
+   The game must still load, so fall back to an in-memory best score. */
+function loadBest() {
+  try {
+    return Number(localStorage.getItem("bestScore")) || 0;
+  } catch (e) {
+    return 0;
+  }
+}
+
+function saveBest(value) {
+  try {
+    localStorage.setItem("bestScore", value);
+  } catch (e) {
+    /* storage unavailable: best score lasts for this session only */
+  }
+}
+
+let best = loadBest();
 document.getElementById("best").textContent = best;
 
 function randomFood() {
   return Math.floor(Math.random() * foods.length);
 }
 
-function startGame() {
+function setMessage(text) {
+  document.getElementById("message").textContent = text;
+}
+
+function isGameOver() {
+  return moves <= 0;
+}
+
+function gameOverMessage() {
+  return "Game Over! Your final score: " + score;
+}
+
+/* ---------- Board generation ---------- */
+
+/* Would food v at (r, c) complete three in a row with the two tiles
+   to its left or the two tiles above it? (The board is filled
+   row by row, so those are the only already-placed neighbours.) */
+function makesStartMatch(r, c, v) {
+  if (c >= 2 && board[r][c - 1] === v && board[r][c - 2] === v) return true;
+  if (r >= 2 && board[r - 1][c] === v && board[r - 2][c] === v) return true;
+  return false;
+}
+
+/* Fill the board so that it starts with no three-in-a-row. */
+function generateBoard() {
   board = [];
+  for (let r = 0; r < size; r++) {
+    board[r] = [];
+    for (let c = 0; c < size; c++) {
+      let v;
+      do {
+        v = randomFood();
+      } while (makesStartMatch(r, c, v));
+      board[r][c] = v;
+    }
+  }
+}
+
+/* A board with no existing matches and at least one valid move. */
+function generatePlayableBoard() {
+  for (let attempt = 0; attempt < MAX_BOARD_ATTEMPTS; attempt++) {
+    generateBoard();
+    if (findHint()) return;
+  }
+  /* Practically never reached; keep the last match-free board rather
+     than loop forever. Help reshuffles it if it has no move. */
+}
+
+/* Rearrange the current tiles until the board has no existing matches
+   and at least one valid move. Falls back to a fresh board if the
+   current tiles can't be arranged that way. */
+function shuffleBoard() {
+  const tiles = board.flat();
+
+  for (let attempt = 0; attempt < MAX_SHUFFLE_ATTEMPTS; attempt++) {
+    for (let i = tiles.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [tiles[i], tiles[j]] = [tiles[j], tiles[i]];
+    }
+
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        board[r][c] = tiles[r * size + c];
+      }
+    }
+
+    if (findMatches().length === 0 && findHint()) return;
+  }
+
+  generatePlayableBoard();
+}
+
+function clearEffects() {
+  document
+    .querySelectorAll(".burger-explosion, .hotdog")
+    .forEach(el => el.remove());
+}
+
+function startGame() {
+  gameId++;
+
   score = 0;
-  moves = 30;
+  moves = MAX_MOVES;
   selected = null;
   busy = false;
   hintCells = [];
 
-  document.getElementById("message").textContent = "";
+  clearEffects();
+  setMessage("");
 
-  for (let r = 0; r < size; r++) {
-    board[r] = [];
-    for (let c = 0; c < size; c++) {
-      board[r][c] = randomFood();
-    }
-  }
+  generatePlayableBoard();
 
   updateInfo();
   render();
@@ -280,11 +393,21 @@ function render() {
         tile.classList.add("hint");
       }
 
-      const img = document.createElement("img");
-      img.src = foods[board[r][c]];
-      img.draggable = false;
-
-      tile.appendChild(img);
+      const food = foods[board[r][c]];
+      if (food) {
+        const img = document.createElement("img");
+        img.src = food.img;
+        img.alt = food.name;
+        img.draggable = false;
+        img.onerror = () => {
+          const emoji = document.createElement("div");
+          emoji.className = "emoji";
+          emoji.textContent = food.emoji;
+          tile.innerHTML = "";
+          tile.appendChild(emoji);
+        };
+        tile.appendChild(img);
+      }
 
       tile.onclick = () => clickTile(r, c);
 
@@ -294,13 +417,20 @@ function render() {
 }
 
 function clickTile(r, c) {
-  if (busy) return;
+  if (busy || isGameOver()) return;
 
   hintCells = [];
-  document.getElementById("message").textContent = "";
+  setMessage("");
 
   if (!selected) {
     selected = { r, c };
+    render();
+    return;
+  }
+
+  /* Clicking the selected tile again deselects it */
+  if (selected.r === r && selected.c === c) {
+    selected = null;
     render();
     return;
   }
@@ -315,6 +445,8 @@ function clickTile(r, c) {
     render();
   }
 }
+
+/* ---------- Match detection ---------- */
 
 function findMatches() {
   let matches = new Set();
@@ -350,11 +482,49 @@ function findMatches() {
   return Array.from(matches);
 }
 
+/* Length of the run of identical foods through (r, c) along (dr, dc). */
+function runLength(r, c, dr, dc) {
+  const v = board[r][c];
+  let n = 1;
+
+  for (let rr = r + dr, cc = c + dc;
+       rr >= 0 && rr < size && cc >= 0 && cc < size && board[rr][cc] === v;
+       rr += dr, cc += dc) {
+    n++;
+  }
+
+  for (let rr = r - dr, cc = c - dc;
+       rr >= 0 && rr < size && cc >= 0 && cc < size && board[rr][cc] === v;
+       rr -= dr, cc -= dc) {
+    n++;
+  }
+
+  return n;
+}
+
+function isPartOfMatch(r, c) {
+  return runLength(r, c, 0, 1) >= 3 || runLength(r, c, 1, 0) >= 3;
+}
+
+function swapCells(r1, c1, r2, c2) {
+  const temp = board[r1][c1];
+  board[r1][c1] = board[r2][c2];
+  board[r2][c2] = temp;
+}
+
+/* A swap is valid only if one of the two swapped tiles ends up in a
+   match - not merely if some match exists somewhere on the board. */
+function swapCreatesMatch(r1, c1, r2, c2) {
+  swapCells(r1, c1, r2, c2);
+  const ok = isPartOfMatch(r1, c1) || isPartOfMatch(r2, c2);
+  swapCells(r1, c1, r2, c2);
+  return ok;
+}
+
 /* Find a possible move */
 function findHint() {
   for (let r = 0; r < size; r++) {
     for (let c = 0; c < size; c++) {
-
       const directions = [
         [0, 1],
         [1, 0]
@@ -366,16 +536,7 @@ function findHint() {
 
         if (nr >= size || nc >= size) continue;
 
-        const temp = board[r][c];
-        board[r][c] = board[nr][nc];
-        board[nr][nc] = temp;
-
-        const matches = findMatches();
-
-        board[nr][nc] = board[r][c];
-        board[r][c] = temp;
-
-        if (matches.length > 0) {
+        if (swapCreatesMatch(r, c, nr, nc)) {
           return [
             { r, c },
             { r: nr, c: nc }
@@ -392,22 +553,29 @@ function findHint() {
 function showHint() {
   if (busy) return;
 
-  selected = null;
-  hintCells = [];
-
-  const hint = findHint();
-
-  if (!hint) {
-    document.getElementById("message").textContent =
-      "No moves available! Start a new game.";
-    render();
+  if (isGameOver()) {
+    setMessage(gameOverMessage());
     return;
   }
 
-  hintCells = hint;
+  selected = null;
+  hintCells = [];
 
-  document.getElementById("message").textContent =
-    "Try swapping the two highlighted foods!";
+  let hint = findHint();
+  let shuffled = false;
+
+  /* Defensive: the board is reshuffled after every move, so this
+     should not happen, but never leave the player stuck. */
+  if (!hint) {
+    shuffleBoard();
+    hint = findHint();
+    shuffled = true;
+  }
+
+  hintCells = hint;
+  setMessage(shuffled
+    ? "No moves left, so the board was shuffled. Try swapping the two highlighted foods!"
+    : "Try swapping the two highlighted foods!");
 
   render();
 }
@@ -475,7 +643,7 @@ function updateInfo() {
 
   if (score > best) {
     best = score;
-    localStorage.setItem("bestScore", best);
+    saveBest(best);
     document.getElementById("best").textContent = best;
   }
 }
@@ -485,27 +653,23 @@ function wait(ms) {
 }
 
 async function swap(r1, c1, r2, c2) {
+  const myGame = gameId;
+
   busy = true;
   hintCells = [];
+  setMessage("");
 
-  document.getElementById("message").textContent = "";
+  const valid = swapCreatesMatch(r1, c1, r2, c2);
 
-  const temp = board[r1][c1];
-  board[r1][c1] = board[r2][c2];
-  board[r2][c2] = temp;
-
+  swapCells(r1, c1, r2, c2);
   selected = null;
   render();
 
   await wait(120);
+  if (myGame !== gameId) return; /* New Game was pressed - drop this move */
 
-  let matches = findMatches();
-
-  if (matches.length === 0) {
-    const temp = board[r1][c1];
-    board[r1][c1] = board[r2][c2];
-    board[r2][c2] = temp;
-
+  if (!valid) {
+    swapCells(r1, c1, r2, c2);
     render();
     busy = false;
     return;
@@ -514,6 +678,8 @@ async function swap(r1, c1, r2, c2) {
   moves--;
   updateInfo();
 
+  let matches = findMatches();
+
   while (matches.length > 0) {
     showExplosion();
 
@@ -521,23 +687,38 @@ async function swap(r1, c1, r2, c2) {
     updateInfo();
 
     removeMatches(matches);
+    render();
 
     await wait(250);
+    if (myGame !== gameId) return;
 
     refill();
     render();
 
     await wait(180);
+    if (myGame !== gameId) return;
 
     matches = findMatches();
   }
 
-  busy = false;
-
-  if (moves <= 0) {
-    document.getElementById("message").textContent =
-      "Game Over! Your final score: " + score;
+  if (isGameOver()) {
+    setMessage(gameOverMessage());
+    busy = false;
+    return;
   }
+
+  if (!findHint()) {
+    setMessage("No moves left - shuffling the board!");
+
+    await wait(400);
+    if (myGame !== gameId) return;
+
+    shuffleBoard();
+    setMessage("No moves left - the board was shuffled!");
+    render();
+  }
+
+  busy = false;
 }
 
 startGame();
