@@ -72,6 +72,15 @@ h1 {
   filter: saturate(0.75);
 }
 
+.tile .emoji {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(18px, 6vw, 40px);
+}
+
 .tile.selected {
   border: 3px solid #eeeeee;
   transform: scale(1.06);
@@ -216,20 +225,23 @@ button:hover {
 <div id="message"></div>
 
 <script>
+/* Each food: its picture, an emoji shown if the picture fails to load,
+   and a name for screen readers. */
 const foods = [
-  "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=250&h=250&fit=crop",
-  "https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=250&h=250&fit=crop",
-  "https://images.unsplash.com/photo-1513104890138-7c749659a591?w=250&h=250&fit=crop",
-  "https://images.unsplash.com/photo-1612392062631-94dd858cba88?w=250&h=250&fit=crop",
-  "https://images.unsplash.com/photo-1579871494447-9811cf80d66c?w=250&h=250&fit=crop",
-  "https://images.unsplash.com/photo-1578849278619-e73505e9610f?w=250&h=250&fit=crop",
-  "https://images.unsplash.com/photo-1551504734-5ee1c4a1479b?w=250&h=250&fit=crop",
-  "https://images.unsplash.com/photo-1560008581-09826d1de69e?w=250&h=250&fit=crop"
+  { img: "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=250&h=250&fit=crop", emoji: "🍔", name: "Burger" },
+  { img: "https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=250&h=250&fit=crop", emoji: "🍟", name: "Fries" },
+  { img: "https://images.unsplash.com/photo-1513104890138-7c749659a591?w=250&h=250&fit=crop", emoji: "🍕", name: "Pizza" },
+  { img: "https://images.unsplash.com/photo-1612392062631-94dd858cba88?w=250&h=250&fit=crop", emoji: "🌭", name: "Hot dog" },
+  { img: "https://images.unsplash.com/photo-1579871494447-9811cf80d66c?w=250&h=250&fit=crop", emoji: "🍣", name: "Sushi" },
+  { img: "https://images.unsplash.com/photo-1578849278619-e73505e9610f?w=250&h=250&fit=crop", emoji: "🍿", name: "Popcorn" },
+  { img: "https://images.unsplash.com/photo-1551504734-5ee1c4a1479b?w=250&h=250&fit=crop", emoji: "🌮", name: "Nachos" },
+  { img: "https://images.unsplash.com/photo-1560008581-09826d1de69e?w=250&h=250&fit=crop", emoji: "🍨", name: "Ice cream" }
 ];
 
 const size = 8;
 const MAX_MOVES = 30;
 const MAX_SHUFFLE_ATTEMPTS = 100;
+const MAX_BOARD_ATTEMPTS = 100;
 
 let board = [];
 let selected = null;
@@ -308,9 +320,12 @@ function generateBoard() {
 
 /* A board with no existing matches and at least one valid move. */
 function generatePlayableBoard() {
-  do {
+  for (let attempt = 0; attempt < MAX_BOARD_ATTEMPTS; attempt++) {
     generateBoard();
-  } while (!findHint());
+    if (findHint()) return;
+  }
+  /* Practically never reached; keep the last match-free board rather
+     than loop forever. Help reshuffles it if it has no move. */
 }
 
 /* Rearrange the current tiles until the board has no existing matches
@@ -378,11 +393,21 @@ function render() {
         tile.classList.add("hint");
       }
 
-      const img = document.createElement("img");
-      img.src = foods[board[r][c]];
-      img.draggable = false;
-
-      tile.appendChild(img);
+      const food = foods[board[r][c]];
+      if (food) {
+        const img = document.createElement("img");
+        img.src = food.img;
+        img.alt = food.name;
+        img.draggable = false;
+        img.onerror = () => {
+          const emoji = document.createElement("div");
+          emoji.className = "emoji";
+          emoji.textContent = food.emoji;
+          tile.innerHTML = "";
+          tile.appendChild(emoji);
+        };
+        tile.appendChild(img);
+      }
 
       tile.onclick = () => clickTile(r, c);
 
@@ -537,16 +562,20 @@ function showHint() {
   hintCells = [];
 
   let hint = findHint();
+  let shuffled = false;
 
   /* Defensive: the board is reshuffled after every move, so this
      should not happen, but never leave the player stuck. */
   if (!hint) {
     shuffleBoard();
     hint = findHint();
+    shuffled = true;
   }
 
   hintCells = hint;
-  setMessage("Try swapping the two highlighted foods!");
+  setMessage(shuffled
+    ? "No moves left, so the board was shuffled. Try swapping the two highlighted foods!"
+    : "Try swapping the two highlighted foods!");
 
   render();
 }
@@ -658,6 +687,7 @@ async function swap(r1, c1, r2, c2) {
     updateInfo();
 
     removeMatches(matches);
+    render();
 
     await wait(250);
     if (myGame !== gameId) return;
@@ -684,6 +714,7 @@ async function swap(r1, c1, r2, c2) {
     if (myGame !== gameId) return;
 
     shuffleBoard();
+    setMessage("No moves left - the board was shuffled!");
     render();
   }
 
