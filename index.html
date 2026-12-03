@@ -1,0 +1,547 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>JANK FOOD CRHASE</title>
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: Arial, sans-serif;
+  text-align: center;
+  color: white;
+  background-image:
+    linear-gradient(rgba(0,0,0,0.25), rgba(0,0,0,0.25)),
+    url("https://contenu.nyc3.digitaloceanspaces.com/journalist/f8ec6f7f-c9b1-4d66-9070-57b8307b1b5a/thumbnail.jpeg");
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+}
+
+h1 {
+  font-size: 42px;
+  margin: 15px 0;
+  text-shadow: 3px 3px 5px black;
+}
+
+#info {
+  font-size: 22px;
+  margin: 10px;
+  text-shadow: 2px 2px 4px black;
+}
+
+#game {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-rows: repeat(8, minmax(0, 1fr));
+  gap: 5px;
+  width: min(94vw, 570px);
+  aspect-ratio: 1 / 1;
+  margin: 20px auto;
+  padding: 10px;
+  background: rgba(35, 35, 35, 0.78);
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 15px;
+}
+
+.tile {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  overflow: hidden;
+  border: 2px solid rgba(190,190,190,0.35);
+  background: #444;
+  transition: transform 0.15s;
+}
+
+.tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: saturate(0.75);
+}
+
+.tile.selected {
+  border: 3px solid #eeeeee;
+  transform: scale(1.06);
+}
+
+.tile.hint {
+  border: 3px solid #ffffff;
+  box-shadow: 0 0 12px white;
+  transform: scale(1.06);
+}
+
+button {
+  font-size: 20px;
+  padding: 12px 25px;
+  border: none;
+  border-radius: 12px;
+  background: #ffcc00;
+  cursor: pointer;
+  font-weight: bold;
+  margin: 10px;
+}
+
+button:hover {
+  background: #ff9900;
+}
+
+#message {
+  font-size: 24px;
+  font-weight: bold;
+  text-shadow: 2px 2px 4px black;
+  padding: 0 10px;
+  min-height: 30px;
+}
+
+.burger-explosion {
+  position: fixed;
+  font-size: 80px;
+  pointer-events: none;
+  z-index: 1000;
+  animation: burgerPop 0.8s ease-out forwards;
+}
+
+@keyframes burgerPop {
+  0% { transform: scale(0); opacity: 0; }
+  50% { transform: scale(1.5); opacity: 1; }
+  100% { transform: scale(1); opacity: 0; }
+}
+
+.hotdog {
+  position: fixed;
+  font-size: 30px;
+  pointer-events: none;
+  z-index: 999;
+  animation: fly 0.8s ease-out forwards;
+}
+
+@keyframes fly {
+  0% {
+    transform: translate(0,0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--x),var(--y)) scale(0.3);
+    opacity: 0;
+  }
+}
+
+/* Mobile layout */
+@media (max-width: 600px) {
+  body {
+    background-attachment: scroll;
+    padding: 8px 0 20px;
+  }
+
+  h1 {
+    font-size: clamp(25px, 7vw, 34px);
+    margin: 12px 5px;
+  }
+
+  #info {
+    font-size: clamp(14px, 4vw, 18px);
+    margin: 12px 4px;
+  }
+
+  #game {
+    width: 96vw;
+    gap: 3px;
+    padding: 6px;
+    margin: 16px auto;
+    border-radius: 12px;
+  }
+
+  .tile {
+    border-width: 1px;
+    border-radius: 5px;
+  }
+
+  .tile.selected {
+    border: 2px solid #eeeeee;
+  }
+
+  .tile.hint {
+    border: 2px solid white;
+  }
+
+  button {
+    font-size: 18px;
+    padding: 12px 24px;
+    margin: 8px 4px;
+  }
+
+  #message {
+    font-size: 20px;
+  }
+
+  .burger-explosion {
+    font-size: 60px;
+  }
+
+  .hotdog {
+    font-size: 23px;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<h1>JANK FOOD CRHASE</h1>
+
+<div id="info">
+  Score: <span id="score">0</span> |
+  Best Score: <span id="best">0</span> |
+  Moves: <span id="moves">30</span>
+</div>
+
+<button onclick="startGame()">New Game</button>
+<button onclick="showHint()">Help</button>
+
+<div id="game"></div>
+
+<div id="message"></div>
+
+<script>
+const foods = [
+  "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=250&h=250&fit=crop",
+  "https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=250&h=250&fit=crop",
+  "https://images.unsplash.com/photo-1513104890138-7c749659a591?w=250&h=250&fit=crop",
+  "https://images.unsplash.com/photo-1612392062631-94dd858cba88?w=250&h=250&fit=crop",
+  "https://images.unsplash.com/photo-1579871494447-9811cf80d66c?w=250&h=250&fit=crop",
+  "https://images.unsplash.com/photo-1578849278619-e73505e9610f?w=250&h=250&fit=crop",
+  "https://images.unsplash.com/photo-1551504734-5ee1c4a1479b?w=250&h=250&fit=crop",
+  "https://images.unsplash.com/photo-1560008581-09826d1de69e?w=250&h=250&fit=crop"
+];
+
+const size = 8;
+let board = [];
+let selected = null;
+let score = 0;
+let moves = 30;
+let busy = false;
+let hintCells = [];
+
+let best = Number(localStorage.getItem("bestScore")) || 0;
+document.getElementById("best").textContent = best;
+
+function randomFood() {
+  return Math.floor(Math.random() * foods.length);
+}
+
+function startGame() {
+  board = [];
+  score = 0;
+  moves = 30;
+  selected = null;
+  busy = false;
+  hintCells = [];
+
+  document.getElementById("message").textContent = "";
+
+  for (let r = 0; r < size; r++) {
+    board[r] = [];
+    for (let c = 0; c < size; c++) {
+      board[r][c] = randomFood();
+    }
+  }
+
+  updateInfo();
+  render();
+}
+
+function render() {
+  const game = document.getElementById("game");
+  game.innerHTML = "";
+
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      const tile = document.createElement("div");
+      tile.className = "tile";
+
+      if (selected && selected.r === r && selected.c === c) {
+        tile.classList.add("selected");
+      }
+
+      if (hintCells.some(cell => cell.r === r && cell.c === c)) {
+        tile.classList.add("hint");
+      }
+
+      const img = document.createElement("img");
+      img.src = foods[board[r][c]];
+      img.draggable = false;
+
+      tile.appendChild(img);
+
+      tile.onclick = () => clickTile(r, c);
+
+      game.appendChild(tile);
+    }
+  }
+}
+
+function clickTile(r, c) {
+  if (busy) return;
+
+  hintCells = [];
+  document.getElementById("message").textContent = "";
+
+  if (!selected) {
+    selected = { r, c };
+    render();
+    return;
+  }
+
+  const r1 = selected.r;
+  const c1 = selected.c;
+
+  if (Math.abs(r1 - r) + Math.abs(c1 - c) === 1) {
+    swap(r1, c1, r, c);
+  } else {
+    selected = { r, c };
+    render();
+  }
+}
+
+function findMatches() {
+  let matches = new Set();
+
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size - 2; c++) {
+      const v = board[r][c];
+
+      if (v === board[r][c+1] && v === board[r][c+2]) {
+        let k = c;
+        while (k < size && board[r][k] === v) {
+          matches.add(r + "," + k);
+          k++;
+        }
+      }
+    }
+  }
+
+  for (let c = 0; c < size; c++) {
+    for (let r = 0; r < size - 2; r++) {
+      const v = board[r][c];
+
+      if (v === board[r+1][c] && v === board[r+2][c]) {
+        let k = r;
+        while (k < size && board[k][c] === v) {
+          matches.add(k + "," + c);
+          k++;
+        }
+      }
+    }
+  }
+
+  return Array.from(matches);
+}
+
+/* Find a possible move */
+function findHint() {
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+
+      const directions = [
+        [0, 1],
+        [1, 0]
+      ];
+
+      for (const [dr, dc] of directions) {
+        const nr = r + dr;
+        const nc = c + dc;
+
+        if (nr >= size || nc >= size) continue;
+
+        const temp = board[r][c];
+        board[r][c] = board[nr][nc];
+        board[nr][nc] = temp;
+
+        const matches = findMatches();
+
+        board[nr][nc] = board[r][c];
+        board[r][c] = temp;
+
+        if (matches.length > 0) {
+          return [
+            { r, c },
+            { r: nr, c: nc }
+          ];
+        }
+      }
+    }
+  }
+
+  return null;
+}
+
+/* Show a hint when Help is clicked */
+function showHint() {
+  if (busy) return;
+
+  selected = null;
+  hintCells = [];
+
+  const hint = findHint();
+
+  if (!hint) {
+    document.getElementById("message").textContent =
+      "No moves available! Start a new game.";
+    render();
+    return;
+  }
+
+  hintCells = hint;
+
+  document.getElementById("message").textContent =
+    "Try swapping the two highlighted foods!";
+
+  render();
+}
+
+function removeMatches(matches) {
+  matches.forEach(pos => {
+    const [r, c] = pos.split(",").map(Number);
+    board[r][c] = null;
+  });
+}
+
+function refill() {
+  for (let c = 0; c < size; c++) {
+    let column = [];
+
+    for (let r = size - 1; r >= 0; r--) {
+      if (board[r][c] !== null) {
+        column.push(board[r][c]);
+      }
+    }
+
+    while (column.length < size) {
+      column.push(randomFood());
+    }
+
+    for (let r = size - 1; r >= 0; r--) {
+      board[r][c] = column[size - 1 - r];
+    }
+  }
+}
+
+function showExplosion() {
+  const burger = document.createElement("div");
+  burger.className = "burger-explosion";
+  burger.textContent = "🍔";
+  burger.style.left = "50%";
+  burger.style.top = "40%";
+  document.body.appendChild(burger);
+
+  setTimeout(() => burger.remove(), 800);
+
+  for (let i = 0; i < 24; i++) {
+    const hotdog = document.createElement("div");
+    hotdog.className = "hotdog";
+    hotdog.textContent = "🌭";
+
+    hotdog.style.left = "50%";
+    hotdog.style.top = "40%";
+
+    const angle = Math.random() * Math.PI * 2;
+    const distance = 100 + Math.random() * 200;
+
+    hotdog.style.setProperty("--x", Math.cos(angle) * distance + "px");
+    hotdog.style.setProperty("--y", Math.sin(angle) * distance + "px");
+
+    document.body.appendChild(hotdog);
+
+    setTimeout(() => hotdog.remove(), 800);
+  }
+}
+
+function updateInfo() {
+  document.getElementById("score").textContent = score;
+  document.getElementById("moves").textContent = moves;
+
+  if (score > best) {
+    best = score;
+    localStorage.setItem("bestScore", best);
+    document.getElementById("best").textContent = best;
+  }
+}
+
+function wait(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+async function swap(r1, c1, r2, c2) {
+  busy = true;
+  hintCells = [];
+
+  document.getElementById("message").textContent = "";
+
+  const temp = board[r1][c1];
+  board[r1][c1] = board[r2][c2];
+  board[r2][c2] = temp;
+
+  selected = null;
+  render();
+
+  await wait(120);
+
+  let matches = findMatches();
+
+  if (matches.length === 0) {
+    const temp = board[r1][c1];
+    board[r1][c1] = board[r2][c2];
+    board[r2][c2] = temp;
+
+    render();
+    busy = false;
+    return;
+  }
+
+  moves--;
+  updateInfo();
+
+  while (matches.length > 0) {
+    showExplosion();
+
+    score += matches.length * 10;
+    updateInfo();
+
+    removeMatches(matches);
+
+    await wait(250);
+
+    refill();
+    render();
+
+    await wait(180);
+
+    matches = findMatches();
+  }
+
+  busy = false;
+
+  if (moves <= 0) {
+    document.getElementById("message").textContent =
+      "Game Over! Your final score: " + score;
+  }
+}
+
+startGame();
+</script>
+
+</body>
+</html>
