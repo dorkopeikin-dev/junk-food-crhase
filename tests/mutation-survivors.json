@@ -1,0 +1,149 @@
+[
+ {
+  "id": 34,
+  "line": 294,
+  "op": "ArrayDeclaration",
+  "original": "",
+  "replacement": "\"Stryker was here\""
+ },
+ {
+  "id": 35,
+  "line": 297,
+  "op": "BooleanLiteral",
+  "original": "false",
+  "replacement": "true"
+ },
+ {
+  "id": 36,
+  "line": 298,
+  "op": "ArrayDeclaration",
+  "original": "",
+  "replacement": "\"Stryker was here\""
+ },
+ {
+  "id": 37,
+  "line": 301,
+  "op": "StringLiteral",
+  "original": "\"idle\"",
+  "replacement": "\"\""
+ },
+ {
+  "id": 73,
+  "line": 363,
+  "op": "ConditionalExpression",
+  "original": "timerId !== null",
+  "replacement": "true"
+ },
+ {
+  "id": 88,
+  "line": 392,
+  "op": "UpdateOperator",
+  "original": "++",
+  "replacement": "--"
+ },
+ {
+  "id": 120,
+  "line": 416,
+  "op": "ArrayDeclaration",
+  "original": "",
+  "replacement": "\"Stryker was here\""
+ },
+ {
+  "id": 126,
+  "line": 418,
+  "op": "ArrayDeclaration",
+  "original": "",
+  "replacement": "\"Stryker was here\""
+ },
+ {
+  "id": 151,
+  "line": 446,
+  "op": "EqualityOperator",
+  "original": ">",
+  "replacement": ">="
+ },
+ {
+  "id": 178,
+  "line": 470,
+  "op": "UpdateOperator",
+  "original": "++",
+  "replacement": "--"
+ },
+ {
+  "id": 259,
+  "line": 570,
+  "op": "EqualityOperator",
+  "original": "<",
+  "replacement": "<="
+ },
+ {
+  "id": 261,
+  "line": 570,
+  "op": "ArithmeticOperator",
+  "original": "-",
+  "replacement": "+"
+ },
+ {
+  "id": 274,
+  "line": 575,
+  "op": "EqualityOperator",
+  "original": "<",
+  "replacement": "<="
+ },
+ {
+  "id": 326,
+  "line": 606,
+  "op": "EqualityOperator",
+  "original": "<",
+  "replacement": "<="
+ },
+ {
+  "id": 340,
+  "line": 612,
+  "op": "EqualityOperator",
+  "original": "<",
+  "replacement": "<="
+ },
+ {
+  "id": 346,
+  "line": 612,
+  "op": "EqualityOperator",
+  "original": "<",
+  "replacement": "<="
+ },
+ {
+  "id": 365,
+  "line": 641,
+  "op": "EqualityOperator",
+  "original": "<",
+  "replacement": "<="
+ },
+ {
+  "id": 370,
+  "line": 642,
+  "op": "EqualityOperator",
+  "original": "<",
+  "replacement": "<="
+ },
+ {
+  "id": 403,
+  "line": 679,
+  "op": "ArrayDeclaration",
+  "original": "",
+  "replacement": "\"Stryker was here\""
+ },
+ {
+  "id": 434,
+  "line": 717,
+  "op": "EqualityOperator",
+  "original": "<",
+  "replacement": "<="
+ },
+ {
+  "id": 477,
+  "line": 760,
+  "op": "EqualityOperator",
+  "original": ">",
+  "replacement": ">="
+ }
+]
