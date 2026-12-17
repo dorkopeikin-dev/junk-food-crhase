@@ -107,6 +107,45 @@ button:hover {
   background: #ff9900;
 }
 
+#time.low {
+  color: #ff5555;
+  font-weight: bold;
+}
+
+/* Timer choice shown at the start of every game */
+#timerPicker {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+#timerPicker[hidden] {
+  display: none;
+}
+
+.picker-box {
+  background: rgba(35, 35, 35, 0.95);
+  border: 1px solid rgba(255,255,255,0.2);
+  border-radius: 15px;
+  padding: 25px 20px;
+  width: min(90vw, 400px);
+}
+
+.picker-box h2 {
+  margin: 0 0 8px;
+  font-size: 28px;
+}
+
+.picker-box p {
+  margin: 0 0 15px;
+  font-size: 17px;
+  color: #dddddd;
+}
+
 #message {
   font-size: 24px;
   font-weight: bold;
@@ -214,15 +253,24 @@ button:hover {
 <div id="info">
   Score: <span id="score">0</span> |
   Best Score: <span id="best">0</span> |
-  Moves: <span id="moves">30</span>
+  Time Left: <span id="time">1:00</span>
 </div>
 
-<button onclick="startGame()">New Game</button>
+<button onclick="showTimerPicker()">New Game</button>
 <button onclick="showHint()">Help</button>
 
 <div id="game"></div>
 
 <div id="message"></div>
+
+<div id="timerPicker" hidden>
+  <div class="picker-box">
+    <h2>Choose your time</h2>
+    <p>Score as many points as you can before the timer runs out!</p>
+    <button onclick="startGame(60)">1 Minute</button>
+    <button onclick="startGame(180)">3 Minutes</button>
+  </div>
+</div>
 
 <script>
 /* Each food: its picture, an emoji shown if the picture fails to load,
@@ -239,16 +287,21 @@ const foods = [
 ];
 
 const size = 8;
-const MAX_MOVES = 30;
 const MAX_SHUFFLE_ATTEMPTS = 100;
 const MAX_BOARD_ATTEMPTS = 100;
+const LOW_TIME_SECONDS = 10;
 
 let board = [];
 let selected = null;
 let score = 0;
-let moves = MAX_MOVES;
 let busy = false;
 let hintCells = [];
+
+/* "idle" = waiting for a timer choice, "playing", or "over" (time ran out) */
+let state = "idle";
+let timeLeft = 0;   /* whole seconds, shown in the info bar */
+let endTime = 0;    /* Date.now() value at which the timer hits 0:00 */
+let timerId = null;
 
 /* Bumped on every New Game. A swap() still running from an older game
    compares against it after each await and stops instead of touching
@@ -285,11 +338,66 @@ function setMessage(text) {
 }
 
 function isGameOver() {
-  return moves <= 0;
+  return state !== "playing";
 }
 
 function gameOverMessage() {
-  return "Game Over! Your final score: " + score;
+  return "Time's up! Your final score: " + score;
+}
+
+/* ---------- Timer ---------- */
+
+function formatTime(seconds) {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return m + ":" + String(s).padStart(2, "0");
+}
+
+function updateTime() {
+  const el = document.getElementById("time");
+  el.textContent = formatTime(timeLeft);
+  el.classList.toggle("low", state === "playing" && timeLeft <= LOW_TIME_SECONDS);
+}
+
+function stopTimer() {
+  if (timerId !== null) {
+    clearInterval(timerId);
+    timerId = null;
+  }
+}
+
+/* Measured against endTime rather than counting ticks, so the timer
+   stays accurate even if the browser delays the interval. */
+function tick() {
+  timeLeft = Math.max(0, Math.ceil((endTime - Date.now()) / 1000));
+  updateTime();
+  if (timeLeft <= 0) timeUp();
+}
+
+function timeUp() {
+  stopTimer();
+  state = "over";
+  selected = null;
+  hintCells = [];
+  updateTime();
+  render();
+  /* If a combo is still falling, swap() finishes it, adds its points
+     and then shows this message again with the final score. */
+  setMessage(gameOverMessage());
+}
+
+function showTimerPicker() {
+  /* Stop the current game right away; a fresh board comes with the
+     chosen timer. */
+  gameId++;
+  stopTimer();
+  state = "idle";
+  busy = false;
+  selected = null;
+  hintCells = [];
+  clearEffects();
+  setMessage("");
+  document.getElementById("timerPicker").hidden = false;
 }
 
 /* ---------- Board generation ---------- */
@@ -358,11 +466,12 @@ function clearEffects() {
     .forEach(el => el.remove());
 }
 
-function startGame() {
+function startGame(seconds) {
   gameId++;
+  stopTimer();
+  document.getElementById("timerPicker").hidden = true;
 
   score = 0;
-  moves = MAX_MOVES;
   selected = null;
   busy = false;
   hintCells = [];
@@ -372,7 +481,13 @@ function startGame() {
 
   generatePlayableBoard();
 
+  state = "playing";
+  timeLeft = seconds;
+  endTime = Date.now() + seconds * 1000;
+  timerId = setInterval(tick, 200);
+
   updateInfo();
+  updateTime();
   render();
 }
 
@@ -553,6 +668,8 @@ function findHint() {
 function showHint() {
   if (busy) return;
 
+  if (state === "idle") return;
+
   if (isGameOver()) {
     setMessage(gameOverMessage());
     return;
@@ -639,7 +756,6 @@ function showExplosion() {
 
 function updateInfo() {
   document.getElementById("score").textContent = score;
-  document.getElementById("moves").textContent = moves;
 
   if (score > best) {
     best = score;
@@ -674,9 +790,6 @@ async function swap(r1, c1, r2, c2) {
     busy = false;
     return;
   }
-
-  moves--;
-  updateInfo();
 
   let matches = findMatches();
 
@@ -721,7 +834,10 @@ async function swap(r1, c1, r2, c2) {
   busy = false;
 }
 
-startGame();
+/* Show a board behind the timer choice, then let the player pick. */
+generatePlayableBoard();
+render();
+showTimerPicker();
 </script>
 
 </body>
